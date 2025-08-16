@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BATTLESHIP // Tactical Command</title>
+<style>
+  :root{
+    --ink:#e9f1e7; --muted:#96a190; --bg:#0b1b16; --panel:#0f261e; --panel2:#0a1a15;
+    --accent:#2b6e53; --accent2:#1f4f3c; --hit:#e24b4b; --miss:#b9d0c2; --ship:#6d7b71;
+    --grid:#284a3b; --ring:rgba(46,139,87,.35); --warn:#ffd166; --ok:#4caf50;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:radial-gradient(1200px 700px at 10% -10%,#123c2c 0,#0b1b16 50%,#07130f 100%);
+       color:var(--ink);font:500 14px/1.45 ui-monospace,Menlo,Consolas,monospace;display:flex}
+  .wrap{margin:auto;max-width:1200px;width:100%;padding:18px}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .tag{letter-spacing:.12em;color:var(--muted)}
+  .tag b{color:var(--ink)}
+  .title{font-size:20px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+  .dash{display:grid;grid-template-columns: 1.1fr .9fr;gap:16px}
+  .pan{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid #0c3a2b;border-radius:14px;
+       box-shadow:0 20px 50px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.03); overflow:hidden}
+  .pan .hd{padding:10px 14px;border-bottom:1px solid #163d2f;background:linear-gradient(180deg,#153a2d,#0f281f)}
+  .pan .hd .label{font-weight:800;letter-spacing:.14em;color:#d2eadf;text-transform:uppercase}
+  .pan .body{padding:14px}
+  .row{display:flex;gap:14px;flex-wrap:wrap}
+  .gridWrap{flex:1;min-width:280px}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:12px}
+  .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid #184233;border-radius:999px;background:#0e251d}
+  .dot{width:12px;height:12px;border-radius:2px;outline:1px solid rgba(255,255,255,.05)}
+  .dot.ship{background:var(--ship)}
+  .dot.hit{background:var(--hit)}
+  .dot.miss{background:var(--miss)}
+  .dot.target{background:var(--accent)}
+  .boards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .board{aspect-ratio:1/1;user-select:none;position:relative;border-radius:12px;overflow:hidden;
+         border:1px solid #184233;background:
+         repeating-linear-gradient(0deg,transparent 0 35px,rgba(255,255,255,.02) 35px 36px),
+         radial-gradient(1200px 1200px at 10% 0%,rgba(76,175,80,.06),transparent 60%),
+         #0f221b;}
+  .board .hdr{position:absolute;inset:8px 8px auto auto;background:#103125;border:1px solid #1b4f3d;
+              padding:4px 8px;border-radius:8px;color:#cfe7dc;font-weight:700;letter-spacing:.08em}
+  .grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(10,1fr);grid-template-rows:repeat(10,1fr)}
+  .cell{border:1px solid var(--grid);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+  .cell::after{content:"";position:absolute;inset:0;background-image:
+    linear-gradient(45deg,transparent 48%,rgba(255,255,255,.03) 50%, transparent 52%);opacity:.2;pointer-events:none}
+  .cell.disabled{cursor:not-allowed}
+  .cell.ship{background:linear-gradient(180deg,rgba(120,140,130,.16),rgba(120,140,130,.08))}
+  .cell.hit{background:radial-gradient(circle at 50% 50%,rgba(226,75,75,.9) 0 30%, rgba(0,0,0,.5) 55%, transparent 60%);}
+  .cell.miss{background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.75) 0 18%, transparent 22%);}
+  .cell.pending{animation:blink .8s linear infinite}
+  @keyframes blink{50%{box-shadow:inset 0 0 0 2px var(--warn)}}
+  .scan{position:absolute;left:0;right:0;height:2px;top:-2px;background:linear-gradient(90deg,transparent,rgba(79,140,120,.7),transparent);
+        box-shadow:0 0 12px rgba(79,140,120,.5);animation:scan 3.8s linear infinite}
+  @keyframes scan{0%{top:-2px}100%{top:calc(100% + 2px)}}
+  .side{display:grid;grid-template-rows:auto auto 1fr auto;gap:12px}
+  .ctl{display:flex;gap:10px;flex-wrap:wrap}
+  button{
+    background:linear-gradient(180deg,#1a503e,#143f31);border:1px solid #1e5c47;border-bottom-color:#0f2f25;color:#dcf3ea;
+    padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+    box-shadow:0 8px 20px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.04)
+  }
+  button:hover{filter:brightness(1.06)}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .stat{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .kv{background:#0f251d;border:1px solid #1a4838;border-radius:10px;padding:8px 10px}
+  .kv b{display:block;color:#bfe1d2;font-size:12px;margin-bottom:2px}
+  .kv span{font-weight:800;font-size:16px}
+  .log{height:260px;background:#0b1f18;border:1px dashed #1b4f3d;border-radius:10px;padding:10px;overflow:auto}
+  .log p{margin:0 0 8px}
+  .log .ts{color:#77b79e}
+  .hr{border:0;border-top:1px solid #164034;margin:10px 0}
+  .footer{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px;padding:8px 12px;border-top:1px solid #163d2f;background:#0c231b}
+  .flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .chip{padding:4px 8px;border-radius:999px;background:#0e251d;border:1px solid #184233;color:#cfe7dc}
+  /* Modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px;z-index:10}
+  .modal.on{display:grid}
+  .card{width:min(720px,95vw);background:linear-gradient(180deg,#102a21,#0b1f18);border:1px solid #1b4f3d;border-radius:16px;
+         box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden}
+  .card .h{padding:14px 16px;border-bottom:1px solid #184233;font-weight:800;letter-spacing:.12em}
+  .card .c{padding:14px 16px}
+  .card .f{padding:12px 16px;border-top:1px solid #184233;background:#0d261e;display:flex;gap:10px;justify-content:flex-end}
+  .list{margin:0 0 0 16px}
+  .kbd{padding:.2em .45em;border:1px solid #264f3f;border-bottom-width:2px;border-radius:6px;background:#0f2a22;font-weight:800}
+  @media (max-width:980px){ .dash{grid-template-columns:1fr} .boards{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title">BATTLESHIP // TACTICAL COMMAND</div>
+      <div class="tag">CHANNEL <b>ALPHA</b> • ROE <b>ENGAGE ON SIGHT</b> • STATUS <b id="status">DEPLOYMENT</b></div>
+    </header>
+
+    <div class="dash">
+      <section class="pan">
+        <div class="hd"><span class="label">Operational Grid</span></div>
+        <div class="body">
+          <div class="boards">
+            <div class="gridWrap">
+              <div class="board" id="playerBoard">
+                <div class="hdr">Your Fleet</div>
+                <div class="scan"></div>
+                <div class="grid" id="gridPlayer"></div>
+              </div>
+            </div>
+            <div class="gridWrap">
+              <div class="board" id="enemyBoard">
+                <div class="hdr">Enemy Waters</div>
+                <div class="scan"></div>
+                <div class="grid" id="gridEnemy"></div>
+              </div>
+            </div>
+          </div>
+          <div class="legend">
+            <span class="badge"><span class="dot ship"></span> Ship</span>
+            <span class="badge"><span class="dot hit"></span> Hit</span>
+            <span class="badge"><span class="dot miss"></span> Miss</span>
+            <span class="badge"><span class="dot target"></span> Targeting</span>
+          </div>
+        </div>
+        <div class="footer">
+          <div class="flex">
+            <span class="chip">Grid: 10×10</span>
+            <span class="chip">Fleet: 5 / 4 / 3 / 3 / 2</span>
+          </div>
+          <div class="flex">
+            <button id="btnNew">New Game</button>
+            <button id="btnReveal">Intel</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="pan side">
+        <div class="hd"><span class="label">Command</span></div>
+        <div class="body">
+          <div class="ctl">
+            <button id="btnRotate">Rotate (R)</button>
+            <button id="btnAuto">Auto-Place</button>
+            <button id="btnManual">Manual Place</button>
+          </div>
+
+          <div class="stat">
+            <div class="kv"><b>Phase</b><span id="phase">Deployment</span></div>
+            <div class="kv"><b>Orientation</b><span id="orient">Horizontal</span></div>
+            <div class="kv"><b>Player Hits</b><span id="ph">0</span></div>
+            <div class="kv"><b>AI Hits</b><span id="ah">0</span></div>
+          </div>
+
+          <hr class="hr"/>
+
+          <div class="kv"><b>Next to Place</b><span id="nextShip">Carrier (5)</span></div>
+
+          <hr class="hr"/>
+
+          <div class="log" id="log" aria-live="polite"></div>
+        </div>
+        <div class="footer">
+          <span>© Tactical Ops Sim • Local, Offline</span>
+          <span id="clock"></span>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modal: How-To & Placement -->
+  <div class="modal on" id="modal">
+    <div class="card">
+      <div class="h">Mission Briefing</div>
+      <div class="c">
+        <p>Deploy your fleet, then engage the enemy. Sink all vessels to secure victory.</p>
+        <ul class="list">
+          <li><b>Manual placement:</b> click cells on <i>Your Fleet</i> board to place the highlighted ship. Press <span class="kbd">R</span> or use <i>Rotate</i> to change orientation.</li>
+          <li><b>Auto-Place:</b> deploys your ships instantly with valid random positions.</li>
+          <li><b>Combat:</b> click cells on <i>Enemy Waters</i> to fire. Hits are red, misses white.</li>
+          <li><b>Intel:</b> toggles temporary enemy ship reveal (debug/assist).</li>
+        </ul>
+        <p class="tag">Fleet: Carrier (5), Battleship (4), Cruiser (3), Submarine (3), Destroyer (2)</p>
+      </div>
+      <div class="f">
+        <button id="mAuto">Auto-Place & Start</button>
+        <button id="mManual">Manual Placement</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ====== Utility ======
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const logEl = $('#log');
+  const statusEl = $('#status');
+  const phaseEl = $('#phase');
+  const orientEl = $('#orient');
+  const nextShipEl = $('#nextShip');
+  const phEl = $('#ph'), ahEl = $('#ah');
+  const modal = $('#modal');
+  const clock = $('#clock');
+
+  function nowTime(){
+    const d = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+  function tick(){ clock.textContent = `ZULU ${nowTime()}` }
+  setInterval(tick, 1000); tick();
+
+  function log(msg){
+    const p = document.createElement('p');
+    p.innerHTML = `<span class="ts">[${nowTime()}]</span> ${msg}`;
+    logEl.prepend(p);
+  }
+
+  // ====== Game State ======
+  const SIZE = 10;
+  const FLEET = [
+    {name:'Carrier', size:5, code:'C'},
+    {name:'Battleship', size:4, code:'B'},
+    {name:'Cruiser', size:3, code:'R'},
+    {name:'Submarine', size:3, code:'S'},
+    {name:'Destroyer', size:2, code:'D'},
+  ];
+
+  const State = {
+    phase: 'deploy', // deploy | play | over
+    player: boardEmpty(),
+    enemy: boardEmpty(),
+    pShips: [], eShips: [],
+    pShots: new Set(), eShots: new Set(),
+    playerHits:0, aiHits:0,
+    placingIndex: 0,
+    horizontal: true,
+    reveal: false,
+    aiQueue: [], // target queue after a hit (hunt/target)
+  };
+
+  function boardEmpty(){
+    return Array.from({length:SIZE},()=>Array(SIZE).fill('~')); // ~ water, letters for ship codes
+  }
+
+  function resetAll(){
+    State.phase = 'deploy';
+    State.player = boardEmpty();
+    State.enemy  = boardEmpty();
+    State.pShips = []; State.eShips = [];
+    State.pShots.clear?.(); State.eShots.clear?.();
+    State.pShots = new Set(); State.eShots = new Set();
+    State.playerHits = 0; State.aiHits = 0;
+    State.placingIndex = 0;
+    State.horizontal = true;
+    State.reveal = false;
+    State.aiQueue = [];
+    updateHUD();
+    renderBoards();
+  }
+
+  // ====== Boards Rendering ======
+  const gridPlayer = $('#gridPlayer');
+  const gridEnemy  = $('#gridEnemy');
+
+  function buildGrid(el, clickHandler){
+    el.innerHTML = '';
+    for (let r=0;r<SIZE;r++){
+      for(let c=0;c<SIZE;c++){
+        const d = document.createElement('div');
+        d.className = 'cell';
+        d.dataset.r = r; d.dataset.c = c;
+        d.addEventListener('click', () => clickHandler(r,c,d));
+        el.appendChild(d);
+      }
+    }
+  }
+
+  function renderBoards(){
+    // Player
+    for (const cell of gridPlayer.children){
+      const r = +cell.dataset.r, c = +cell.dataset.c;
+      const v = State.player[r][c];
+      cell.className = 'cell';
+      if (v !== '~') cell.classList.add('ship');
+      const key = `P:${r},${c}`;
+      if (State.eShots.has(key)){
+        // AI fired at player's board
+        if (v !== '~') cell.classList.add('hit'); else cell.classList.add('miss');
+      }
+      if (State.phase==='deploy') cell.classList.remove('disabled');
+      else cell.classList.add('disabled');
+    }
+    // Enemy
+    for (const cell of gridEnemy.children){
+      const r = +cell.dataset.r, c = +cell.dataset.c;
+      const v = State.enemy[r][c];
+      cell.className = 'cell';
+      // reveal ships if assist on
+      if (State.reveal && v!=='~' && !isShot(State.pShots,'E',r,c)) cell.classList.add('ship');
+      const key = `E:${r},${c}`;
+      if (State.pShots.has(key)){
+        if (v !== '~') cell.classList.add('hit'); else cell.classList.add('miss');
+      }
+      if (State.phase==='play') cell.classList.remove('disabled');
+      else cell.classList.add('disabled');
+    }
+    updateHUD();
+  }
+
+  function updateHUD(){
+    phaseEl.textContent = State.phase === 'deploy' ? 'Deployment' :
+                          State.phase === 'play' ? 'Engagement' : 'Complete';
+    statusEl.textContent = phaseEl.textContent.toUpperCase();
+    orientEl.textContent = State.horizontal ? 'Horizontal' : 'Vertical';
+    phEl.textContent = State.playerHits;
+    ahEl.textContent = State.aiHits;
+    if (State.phase==='deploy'){
+      const s = FLEET[State.placingIndex] || null;
+      nextShipEl.textContent = s ? `${s.name} (${s.size})` : '—';
+    } else {
+      nextShipEl.textContent = '—';
+    }
+  }
+
+  function isShot(set, side, r, c){ return set.has(`${side}:${r},${c}`); }
+
+  // ====== Ship Placement ======
+  function canPlace(board, r, c, len, horiz){
+    if (horiz){
+      if (c+len > SIZE) return false;
+      for (let i=0;i<len;i++) if (board[r][c+i] !== '~') return false;
+    } else {
+      if (r+len > SIZE) return false;
+      for (let i=0;i<len;i++) if (board[r+i][c] !== '~') return false;
+    }
+    return true;
+  }
+
+  function placeShip(board, fleetArr, ship, r, c, horiz){
+    if (!canPlace(board,r,c,ship.size,horiz)) return false;
+    const coords = [];
+    if (horiz){
+      for (let i=0;i<ship.size;i++){ board[r][c+i] = ship.code; coords.push([r,c+i]); }
+    } else {
+      for (let i=0;i<ship.size;i++){ board[r+i][c] = ship.code; coords.push([r+i,c]); }
+    }
+    fleetArr.push({name:ship.name, code:ship.code, size:ship.size, cells:coords, hits:new Set()});
+    return true;
+  }
+
+  function randomPlaceAll(board, fleetArr){
+    for (const s of FLEET){
+      let placed=false, guard=0;
+      while(!placed && guard++ < 500){
+        const horiz = Math.random() < .5;
+        const r = Math.floor(Math.random()*SIZE);
+        const c = Math.floor(Math.random()*SIZE);
+        placed = placeShip(board, fleetArr, s, r, c, horiz);
+      }
+      if (!placed) return false;
+    }
+    return true;
+  }
+
+  function startManualPlacement(){
+    State.phase = 'deploy';
+    State.player = boardEmpty();
+    State.pShips = [];
+    State.placingIndex = 0;
+    renderBoards();
+    log('Manual placement engaged. Select cells on YOUR grid to position each ship.');
+  }
+
+  function tryPlaceAt(r,c){
+    const ship = FLEET[State.placingIndex];
+    if (!ship) return;
+    const ok = placeShip(State.player, State.pShips, ship, r, c, State.horizontal);
+    if (!ok){ flashCell(gridPlayer, r, c); return; }
+    log(`Placed <b>${ship.name}</b> at ${coord(r,c)} ${State.horizontal?'Horizontally':'Vertically'}.`);
+    State.placingIndex++;
+    if (State.placingIndex >= FLEET.length){
+      // Finish: enemy placement and go
+      if (!randomPlaceAll(State.enemy, State.eShips)){
+        // fallback should never happen; re-gen
+        State.enemy = boardEmpty(); State.eShips = []; randomPlaceAll(State.enemy, State.eShips);
+      }
+      State.phase='play';
+      modal.classList.remove('on');
+      log('<b>Engagement started.</b> Fire on ENEMY WATERS.');
+    }
+    renderBoards();
+  }
+
+  function flashCell(grid, r, c){
+    const el = [...grid.children].find(x => +x.dataset.r===r && +x.dataset.c===c);
+    if (!el) return;
+    el.classList.add('pending');
+    setTimeout(()=>el.classList.remove('pending'), 550);
+  }
+
+  // ====== Coordinates Helpers ======
+  function coord(r,c){ return String.fromCharCode(65+r) + (c+1); }
+
+  // ====== Combat ======
+  function fireAtEnemy(r,c){
+    if (State.phase!=='play') return;
+    const key = `E:${r},${c}`;
+    if (State.pShots.has(key)) return; // already fired
+    State.pShots.add(key);
+    const hit = State.enemy[r][c] !== '~';
+    if (hit){
+      State.playerHits++;
+      const ship = State.eShips.find(s => s.cells.some(([rr,cc])=> rr===r && cc===c));
+      ship.hits.add(`${r},${c}`);
+      log(`HIT at ${coord(r,c)}!`);
+      if (ship.hits.size === ship.size){
+        log(`<b>Enemy ${ship.name} sunk.</b>`);
+      }
+    } else {
+      log(`Miss at ${coord(r,c)}.`);
+    }
+    renderBoards();
+    if (allSunk(State.eShips)){
+      State.phase='over';
+      updateHUD();
+      statusEl.textContent='VICTORY';
+      log('<b>All enemy ships destroyed. Mission accomplished.</b>');
+      return;
+    }
+    // AI turn after brief delay
+    setTimeout(aiTurn, 450);
+  }
+
+  function allSunk(fleet){ return fleet.every(s => s.hits.size === s.size); }
+
+  function aiTurn(){
+    if (State.phase!=='play') return;
+    // Select target
+    let target = null;
+    while(State.aiQueue.length){
+      const cand = State.aiQueue.shift();
+      if (!isShot(State.eShots,'P',cand[0],cand[1])){ target = cand; break; }
+    }
+    if (!target){
+      // Random with simple parity (checkerboard) to be smarter
+      const candidates = [];
+      for (let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){
+        if ((r+c)%2===0 && !isShot(State.eShots,'P',r,c)) candidates.push([r,c]);
+      }
+      if (!candidates.length){
+        for (let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){
+          if (!isShot(State.eShots,'P',r,c)) candidates.push([r,c]);
+        }
+      }
+      target = candidates[Math.floor(Math.random()*candidates.length)];
+    }
+    const [r,c] = target;
+    const key = `P:${r},${c}`;
+    State.eShots.add(key);
+    const hit = State.player[r][c] !== '~';
+    if (hit){
+      State.aiHits++;
+      const ship = State.pShips.find(s => s.cells.some(([rr,cc])=> rr===r && cc===c));
+      ship.hits.add(`${r},${c}`);
+      log(`AI HIT at ${coord(r,c)}.`);
+      // add neighbors to queue (cardinal)
+      const nbr = [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([rr,cc])=> rr>=0&&rr<SIZE&&cc>=0&&cc<SIZE);
+      for (const n of nbr) State.aiQueue.push(n);
+      if (ship.hits.size === ship.size){
+        log(`<b>Your ${ship.name} was sunk.</b>`);
+        // clear queue that are not adjacent to any current hits to avoid stale chase
+        State.aiQueue = State.aiQueue.filter(([rr,cc]) => {
+          // keep if near any hit cell remaining on any ship
+          return State.pShips.some(s =>
+            s.hits.size>0 && s.cells.some(([xr,xc])=> s.hits.has(`${xr},${xc}`) &&
+              (Math.abs(xr-rr)+Math.abs(xc-cc)===1)));
+        });
+      }
+    } else {
+      log(`AI miss at ${coord(r,c)}.`);
+    }
+    renderBoards();
+    if (allSunk(State.pShips)){
+      State.phase='over';
+      updateHUD();
+      statusEl.textContent='DEFEAT';
+      log('<b>Your fleet has been destroyed. Mission failed.</b>');
+    }
+  }
+
+  // ====== Wiring ======
+  buildGrid(gridPlayer, (r,c)=> {
+    if (State.phase==='deploy') tryPlaceAt(r,c);
+  });
+  buildGrid(gridEnemy, (r,c)=> {
+    if (State.phase==='play') fireAtEnemy(r,c);
+  });
+
+  $('#btnRotate').addEventListener('click', rotate);
+  document.addEventListener('keydown', (e)=>{ if (e.key==='r' || e.key==='R') rotate(); });
+  function rotate(){ State.horizontal = !State.horizontal; updateHUD(); }
+
+  $('#btnAuto').addEventListener('click', ()=> {
+    if (State.phase!=='deploy') return;
+    State.player = boardEmpty(); State.pShips = [];
+    randomPlaceAll(State.player, State.pShips);
+    log('Auto-placed your fleet.');
+    renderBoards();
+  });
+
+  $('#btnManual').addEventListener('click', ()=> startManualPlacement());
+
+  $('#btnReveal').addEventListener('click', ()=>{
+    State.reveal = !State.reveal;
+    renderBoards();
+    log(`Intel ${State.reveal?'<b>ON</b>':'OFF'}.`);
+  });
+
+  $('#btnNew').addEventListener('click', ()=> {
+    resetAll();
+    // place enemy, show modal to choose player placement
+    State.enemy = boardEmpty(); State.eShips = [];
+    randomPlaceAll(State.enemy, State.eShips);
+    modal.classList.add('on');
+    log('New operation initialized.');
+  });
+
+  // Modal buttons
+  $('#mAuto').addEventListener('click', ()=> {
+    modal.classList.remove('on');
+    State.phase='deploy';
+    State.player = boardEmpty(); State.pShips=[];
+    randomPlaceAll(State.player, State.pShips);
+    // always (re)place enemy
+    State.enemy = boardEmpty(); State.eShips=[];
+    randomPlaceAll(State.enemy, State.eShips);
+    State.phase='play';
+    log('Auto-deployed. Engagement started.');
+    renderBoards();
+  });
+  $('#mManual').addEventListener('click', ()=> {
+    modal.classList.remove('on');
+    startManualPlacement();
+    // pre-place enemy
+    State.enemy = boardEmpty(); State.eShips=[];
+    randomPlaceAll(State.enemy, State.eShips);
+  });
+
+  // Initial boot
+  resetAll();
+  modal.classList.add('on');
+
+})();
+</script>
+</body>
+</html>
